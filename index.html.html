@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<!--
+  data-theme="dark" → We store the current theme (dark/light) here.
+  JavaScript will toggle it between "dark" and "light".
+  CSS will read this to apply the right colors.
+-->
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mood Quote Generator</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ════════════════════════════════════════════════════════════
+       RESET
+    ════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* ════════════════════════════════════════════════════════════
+       THEME VARIABLES
+       We define TWO sets of colors — one for dark mode, one for light.
+       The [data-theme="dark"] and [data-theme="light"] selectors
+       activate the right set based on what's on the <html> tag.
+    ════════════════════════════════════════════════════════════ */
+    [data-theme="dark"] {
+      --bg-page:       #0f0f1a;
+      --bg-card:       #1a1a2e;
+      --bg-panel:      rgba(255,255,255,0.04);
+      --border:        rgba(255,255,255,0.09);
+      --text-primary:  #f0ece2;
+      --text-muted:    rgba(240,236,226,0.45);
+      --shadow:        0 24px 64px rgba(0,0,0,0.55);
+      --toggle-icon:   '🌙';
+    }
+
+    [data-theme="light"] {
+      --bg-page:       #f5f0e8;
+      --bg-card:       #ffffff;
+      --bg-panel:      rgba(0,0,0,0.03);
+      --border:        rgba(0,0,0,0.09);
+      --text-primary:  #1a1a2e;
+      --text-muted:    rgba(26,26,46,0.45);
+      --shadow:        0 24px 64px rgba(0,0,0,0.12);
+      --toggle-icon:   '☀️';
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       MOOD BACKGROUND GRADIENTS
+       Each mood changes the ENTIRE page background color.
+       We add a class to <body> and each class sets a gradient.
+
+       How gradients work:
+         linear-gradient(direction, color1, color2)
+         → smoothly transitions from color1 to color2
+    ════════════════════════════════════════════════════════════ */
+    body { transition: background 0.6s ease; }
+
+    /* 😊 Happy → warm golden yellow */
+    body.mood-happy    { background: linear-gradient(135deg, #fff4c2 0%, #ffe066 100%); }
+    /* 💙 Sad → cool blue */
+    body.mood-sad      { background: linear-gradient(135deg, #c9d8f7 0%, #7b8fd4 100%); }
+    /* 💖 Romantic → soft pink */
+    body.mood-romantic { background: linear-gradient(135deg, #fce4ec 0%, #f48fb1 100%); }
+    /* 🔥 Motivated → energetic orange */
+    body.mood-motivated{ background: linear-gradient(135deg, #ffe0b2 0%, #e05a2b 100%); }
+    /* 🌊 Calm → peaceful teal */
+    body.mood-calm     { background: linear-gradient(135deg, #e0f7fa 0%, #5eb8c6 100%); }
+    /* ⚡ Angry → bold red */
+    body.mood-angry    { background: linear-gradient(135deg, #ffcdd2 0%, #d94f4f 100%); }
+
+    /* In light mode, keep the card white even on colored backgrounds */
+    [data-theme="light"] .card { background: rgba(255,255,255,0.88); backdrop-filter: blur(12px); }
+    /* In dark mode, keep the card dark */
+    [data-theme="dark"]  .card { background: var(--bg-card); }
+
+    /* ════════════════════════════════════════════════════════════
+       MOOD ACCENT COLORS (for buttons, borders, highlights)
+    ════════════════════════════════════════════════════════════ */
+    :root {
+      --happy:     #f7c948;
+      --calm:      #5eb8c6;
+      --motivated: #e05a2b;
+      --sad:       #7b8fd4;
+      --angry:     #d94f4f;
+      --romantic:  #e91e8c;
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       LAYOUT
+    ════════════════════════════════════════════════════════════ */
+    body {
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      /* No background here — mood classes above set it */
+    }
+
+    /* Default background when no mood is selected */
+    body:not([class*="mood-"]) { background: var(--bg-page); }
+
+    .card {
+      width: 100%;
+      max-width: 580px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 36px;
+      box-shadow: var(--shadow);
+      transition: background 0.4s ease, border-color 0.4s ease;
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       TOP BAR (title + dark/light toggle)
+    ════════════════════════════════════════════════════════════ */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+
+    .app-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ── DARK/LIGHT TOGGLE BUTTON ──
+       This is the sun/moon button in the top-right corner.
+       It's a pill-shaped toggle that switches themes.
+    */
+    .theme-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 50px;
+      border: 1.5px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'Inter', sans-serif;
+    }
+    .theme-toggle:hover { color: var(--text-primary); border-color: rgba(128,128,128,0.4); }
+
+    /* ════════════════════════════════════════════════════════════
+       MOOD BUTTONS GRID
+       6 moods: Happy, Calm, Motivated, Sad, Angry, Romantic
+    ════════════════════════════════════════════════════════════ */
+    .section-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .mood-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr); /* always 3 columns */
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+
+    .mood-btn {
+      padding: 10px 8px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+
+    .mood-btn .emoji {
+      font-size: 16px;
+      /* The emoji is displayed bigger than the text label */
+    }
+
+    .mood-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    /* Active (selected) mood button glows with its accent color */
+    .mood-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(128,128,128,0.08);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+      /*
+        color-mix() blends two colors together.
+        Here we mix the accent color with transparent to get a soft glow.
+      */
+    }
+
+    /* Each mood button has its own --accent color */
+    .mood-btn[data-mood="happy"]     { --accent: var(--happy); }
+    .mood-btn[data-mood="calm"]      { --accent: var(--calm); }
+    .mood-btn[data-mood="motivated"] { --accent: var(--motivated); }
+    .mood-btn[data-mood="sad"]       { --accent: var(--sad); }
+    .mood-btn[data-mood="angry"]     { --accent: var(--angry); }
+    .mood-btn[data-mood="romantic"]  { --accent: var(--romantic); }
+
+    /* ════════════════════════════════════════════════════════════
+       QUOTE BOX
+    ════════════════════════════════════════════════════════════ */
+    .quote-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      margin-bottom: 16px;
+      position: relative;
+      transition: border-color 0.4s ease;
+    }
+
+    /* Decorative big quote mark using a pseudo-element */
+    .quote-box::before {
+      content: '\201C'; /* " character */
+      position: absolute;
+      top: 8px; left: 16px;
+      font-family: 'Playfair Display', serif;
+      font-size: 52px;
+      color: rgba(128,128,128,0.1);
+      line-height: 1;
+    }
+
+    .quote-text {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(0.95rem, 2.5vw, 1.15rem);
+      font-style: italic;
+      line-height: 1.75;
+      color: var(--text-primary);
+      margin-bottom: 14px;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    /* fade-out class triggers the exit animation */
+    .quote-text.fade-out { opacity: 0; transform: translateY(8px); }
+
+    .quote-author {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .placeholder {
+      font-size: 14px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       ACTION BUTTONS ROW
+       [↻ New Quote]  [⎘ Copy]  [💚 WhatsApp]  [♡ Save]
+    ════════════════════════════════════════════════════════════ */
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      /* 4 equal columns — one for each button */
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .btn {
+      padding: 11px 6px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: var(--text-muted);
+      background: var(--bg-panel);
+    }
+
+    .btn .btn-icon { font-size: 16px; }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      color: var(--text-primary);
+      border-color: rgba(128,128,128,0.35);
+    }
+
+    /* The "New Quote" button is filled with the mood color */
+    .btn-new {
+      background: var(--mood-accent, #888);
+      color: #fff;
+      border-color: transparent;
+    }
+    .btn-new:hover:not(:disabled) { filter: brightness(1.1); color: #fff; }
+
+    /* WhatsApp button gets green color */
+    .btn-whatsapp:hover:not(:disabled) { color: #25d366; border-color: #25d366; }
+
+    /* Favorite/Save button turns red when saved */
+    .btn-fav.saved { color: #e05a2b; border-color: #e05a2b; }
+
+    .btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       TABS (History / Favorites)
+       Two panels the user can switch between.
+    ════════════════════════════════════════════════════════════ */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 7px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    /* Active tab gets a white/dark pill background */
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+
+    /* ── PANEL (list of quotes) ── */
+    .panel {
+      display: none; /* hidden by default */
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-height: 220px;
+      overflow-y: auto; /* scroll if too many quotes */
+    }
+
+    /* Show the active panel */
+    .panel.active { display: block; }
+
+    .panel-empty {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-style: italic;
+    }
+
+    /* Each quote item in the list */
+    .quote-item {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .quote-item:last-child { border-bottom: none; }
+
+    .quote-item-text {
+      flex: 1; /* takes up all remaining space */
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+
+    .quote-item-author {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .quote-item-mood {
+      font-size: 16px; /* the mood emoji */
+      flex-shrink: 0;  /* doesn't shrink */
+    }
+
+    /* Remove from favorites button (×) */
+    .remove-fav {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 0 2px;
+      transition: color 0.2s;
+      flex-shrink: 0;
+    }
+    .remove-fav:hover { color: #d94f4f; }
+
+    /* ════════════════════════════════════════════════════════════
+       TOAST NOTIFICATION
+       Small popup at the bottom: "Copied!" or "Saved!"
+    ════════════════════════════════════════════════════════════ */
+    .toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      padding: 10px 22px;
+      border-radius: 50px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      transition: all 0.3s ease;
+      pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       SCROLLBAR STYLING (for the panels)
+    ════════════════════════════════════════════════════════════ */
+    .panel::-webkit-scrollbar { width: 4px; }
+    .panel::-webkit-scrollbar-track { background: transparent; }
+    .panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ════════════════════════════════════════════════════════════
+       RESPONSIVE (mobile)
+    ════════════════════════════════════════════════════════════ */
+    @media (max-width: 480px) {
+      .card { padding: 28px 20px; }
+      .actions { grid-template-columns: 1fr 1fr; }
+      /* On small screens, buttons go 2 per row instead of 4 */
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="card">
+
+    <!-- ══ TOP BAR ══ -->
+    <div class="top-bar">
+      <span class="app-title">Mood Quotes ✦</span>
+
+      <!--
+        onclick="toggleTheme()" → calls our JS function to switch dark/light.
+        id="themeToggle" → so JS can update the button text.
+      -->
+      <button class="theme-toggle" onclick="toggleTheme()" id="themeToggle">
+        🌙 Dark
+      </button>
+    </div>
+
+    <!-- ══ MOOD GRID ══ -->
+    <p class="section-label">How are you feeling?</p>
+
+    <div class="mood-grid">
+      <!--
+        Each button has:
+        - data-mood="..."   → the mood key (used in JS logic)
+        - data-emoji="..."  → the emoji for this mood
+        - onclick="selectMood(this)" → which JS function to call
+      -->
+      <button class="mood-btn" data-mood="happy"     data-emoji="😊" onclick="selectMood(this)">
+        <span class="emoji">😊</span> Happy
+      </button>
+      <button class="mood-btn" data-mood="calm"      data-emoji="🌊" onclick="selectMood(this)">
+        <span class="emoji">🌊</span> Calm
+      </button>
+      <button class="mood-btn" data-mood="motivated" data-emoji="🔥" onclick="selectMood(this)">
+        <span class="emoji">🔥</span> Motivated
+      </button>
+      <button class="mood-btn" data-mood="sad"       data-emoji="💙" onclick="selectMood(this)">
+        <span class="emoji">💙</span> Sad
+      </button>
+      <button class="mood-btn" data-mood="angry"     data-emoji="⚡" onclick="selectMood(this)">
+        <span class="emoji">⚡</span> Angry
+      </button>
+      <button class="mood-btn" data-mood="romantic"  data-emoji="💖" onclick="selectMood(this)">
+        <span class="emoji">💖</span> Romantic
+      </button>
+    </div>
+
+    <!-- ══ QUOTE DISPLAY ══ -->
+    <div class="quote-box" id="quoteBox">
+      <p class="placeholder" id="placeholder">Pick a mood to get your quote ✦</p>
+      <p class="quote-text"  id="quoteText"   style="display:none"></p>
+      <p class="quote-author" id="quoteAuthor" style="display:none"></p>
+    </div>
+
+    <!-- ══ ACTION BUTTONS ══ -->
+    <div class="actions">
+      <button class="btn btn-new" id="newBtn" onclick="newQuote()" disabled>
+        <span class="btn-icon">↻</span> New
+      </button>
+      <button class="btn" id="copyBtn" onclick="copyQuote()" disabled>
+        <span class="btn-icon">⎘</span> Copy
+      </button>
+      <button class="btn btn-whatsapp" id="waBtn" onclick="shareWhatsApp()" disabled>
+        <span class="btn-icon">💚</span> Share
+      </button>
+      <button class="btn btn-fav" id="favBtn" onclick="toggleFavorite()" disabled>
+        <span class="btn-icon" id="favIcon">♡</span> Save
+      </button>
+    </div>
+
+    <!-- ══ TABS: HISTORY & FAVORITES ══ -->
+    <div class="tabs">
+      <!--
+        Each tab button calls switchTab('history') or switchTab('favorites').
+        The active tab has the "active" CSS class.
+      -->
+      <button class="tab-btn active" id="tab-history"   onclick="switchTab('history')">
+        🕐 History
+      </button>
+      <button class="tab-btn"        id="tab-favorites" onclick="switchTab('favorites')">
+        ♡ Favorites
+      </button>
+    </div>
+
+    <!-- History Panel: shows all previously seen quotes -->
+    <div class="panel active" id="panel-history">
+      <p class="panel-empty" id="history-empty">Quotes you view will appear here.</p>
+    </div>
+
+    <!-- Favorites Panel: shows quotes the user saved -->
+    <div class="panel" id="panel-favorites">
+      <p class="panel-empty" id="favorites-empty">No saved quotes yet. Hit ♡ Save!</p>
+    </div>
+
+  </div><!-- end .card -->
+
+  
+  <div style="margin-top:20px;">
+    <h3 style="margin-bottom:10px;">📊 Mood Analytics</h3>
+    <canvas id="moodChart"></canvas>
+    <div style="margin-top:10px;">
+      <button class="btn" onclick="resetAnalytics()">Reset Analytics</button>
+    </div>
+  </div>
+
+
+  <!-- Toast notification (shown briefly for copy/save actions) -->
+  <div class="toast" id="toast"></div>
+
+
+  <script>
+    /* ════════════════════════════════════════════════════════════
+       QUOTES DATABASE
+       Object with 6 mood keys, each holding an array of quotes.
+    ════════════════════════════════════════════════════════════ */
+    const quotes = {
+      happy: [
+        { text: "Happiness is not something ready-made. It comes from your own actions.", author: "Dalai Lama" },
+        { text: "The most wasted of days is one without laughter.", author: "E.E. Cummings" },
+        { text: "Count your age by friends, not years. Count your life by smiles, not tears.", author: "John Lennon" },
+        { text: "Joy is the simplest form of gratitude.", author: "Karl Barth" },
+        { text: "Smile more. Smiling can make you and others happy.", author: "Roy T. Bennett" },
+      ],
+      calm: [
+        { text: "Peace comes from within. Do not seek it without.", author: "Buddha" },
+        { text: "Breathe. Let go. And remind yourself that this very moment is the only one you know you have for sure.", author: "Oprah Winfrey" },
+        { text: "Calm mind brings inner strength and self-confidence.", author: "Dalai Lama" },
+        { text: "Almost everything will work again if you unplug it for a few minutes — including you.", author: "Anne Lamott" },
+        { text: "In the middle of every difficulty lies opportunity.", author: "Albert Einstein" },
+      ],
+      motivated: [
+        { text: "The secret of getting ahead is getting started.", author: "Mark Twain" },
+        { text: "It does not matter how slowly you go as long as you do not stop.", author: "Confucius" },
+        { text: "Push yourself, because no one else is going to do it for you.", author: "Unknown" },
+        { text: "Great things never come from comfort zones.", author: "Unknown" },
+        { text: "Work hard in silence. Let your success be your noise.", author: "Frank Ocean" },
+      ],
+      sad: [
+        { text: "Even the darkest night will end and the sun will rise.", author: "Victor Hugo" },
+        { text: "The pain you feel today is the strength you feel tomorrow.", author: "Unknown" },
+        { text: "You don't have to control your thoughts. You just have to stop letting them control you.", author: "Dan Millman" },
+        { text: "Every storm runs out of rain.", author: "Maya Angelou" },
+        { text: "Tough times never last, but tough people do.", author: "Robert H. Schuller" },
+      ],
+      angry: [
+        { text: "For every minute you remain angry, you give up sixty seconds of peace of mind.", author: "Ralph Waldo Emerson" },
+        { text: "Speak when you are angry and you will make the best speech you will ever regret.", author: "Ambrose Bierce" },
+        { text: "Anger is an acid that can do more harm to the vessel in which it is stored.", author: "Mark Twain" },
+        { text: "The best fighter is never angry.", author: "Lao Tzu" },
+        { text: "Where there is anger, there is always pain underneath.", author: "Eckhart Tolle" },
+      ],
+      romantic: [
+        { text: "The best thing to hold onto in life is each other.", author: "Audrey Hepburn" },
+        { text: "You are my sun, my moon, and all of my stars.", author: "E.E. Cummings" },
+        { text: "In all the world, there is no heart for me like yours.", author: "Maya Angelou" },
+        { text: "Where there is love there is life.", author: "Mahatma Gandhi" },
+        { text: "The heart wants what it wants.", author: "Woody Allen" },
+      ],
+    };
+
+    /* ════════════════════════════════════════════════════════════
+       STATE
+       Variables that hold the current state of the app.
+    ════════════════════════════════════════════════════════════ */
+    let currentMood  = null;   // currently selected mood string
+    let currentQuote = null;   // the quote object currently displayed
+    let currentEmoji = '';     // emoji for current mood
+    let lastIndex    = -1;     // index of last shown quote (avoid repeats)
+
+    /*
+      favorites = array of saved quote objects
+      history   = array of viewed quote objects (most recent first)
+
+      We load from localStorage so data PERSISTS between page refreshes!
+      localStorage.getItem() reads saved data (returns null if nothing saved).
+      JSON.parse() converts the saved string back into a JavaScript array.
+    */
+    let favorites = JSON.parse(localStorage.getItem('mqg-favorites') || '[]');
+    let history   = JSON.parse(localStorage.getItem('mqg-history')   || '[]');
+    let moodStats = JSON.parse(localStorage.getItem('mqg-stats') || '{}') || {};
+    moodStats = Object.assign({
+      happy:0, calm:0, motivated:0, sad:0, angry:0, romantic:0
+    }, moodStats);
+
+    /* ════════════════════════════════════════════════════════════
+       MOOD ACCENT COLORS (for the New Quote button & quote box border)
+    ════════════════════════════════════════════════════════════ */
+    const moodAccents = {
+      happy:     '#f7c948',
+      calm:      '#5eb8c6',
+      motivated: '#e05a2b',
+      sad:       '#7b8fd4',
+      angry:     '#d94f4f',
+      romantic:  '#e91e8c',
+    };
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 1: DARK / LIGHT MODE TOGGLE
+    ════════════════════════════════════════════════════════════ */
+    function toggleTheme() {
+      // Read current theme from <html data-theme="...">
+      const html = document.documentElement;
+      const isDark = html.dataset.theme === 'dark';
+
+      // Switch to the opposite theme
+      html.dataset.theme = isDark ? 'light' : 'dark';
+
+      // Update button text
+      document.getElementById('themeToggle').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+
+      // Save preference so it remembers after page refresh
+      localStorage.setItem('mqg-theme', html.dataset.theme);
+    }
+
+    // On page load, restore saved theme preference
+    const savedTheme = localStorage.getItem('mqg-theme');
+    if (savedTheme) {
+      document.documentElement.dataset.theme = savedTheme;
+      document.getElementById('themeToggle').textContent = savedTheme === 'light' ? '☀️ Light' : '🌙 Dark';
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 2: SELECT MOOD + BACKGROUND CHANGE
+    ════════════════════════════════════════════════════════════ */
+    function selectMood(btn) {
+      const mood  = btn.dataset.mood;   // e.g. "happy"
+      const emoji = btn.dataset.emoji;  // e.g. "😊"
+
+      currentMood  = mood;
+      moodStats[mood]++;
+      localStorage.setItem('mqg-stats', JSON.stringify(moodStats));
+      setTimeout(updateChart, 50);
+      currentEmoji = emoji;
+
+      // ── Highlight active button ──
+      document.querySelectorAll('.mood-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      // ── Change page background ──
+      // Remove all previous mood-* classes from body, then add the new one.
+      document.body.className = document.body.className
+        .split(' ')
+        .filter(c => !c.startsWith('mood-'))
+        .join(' ');
+      document.body.classList.add('mood-' + mood);
+
+      // ── Update quote box border color ──
+      document.getElementById('quoteBox').style.borderColor = moodAccents[mood];
+
+      // ── Update "New Quote" button color ──
+      document.querySelector('.btn-new').style.background = moodAccents[mood];
+
+      // ── Enable all action buttons ──
+      ['newBtn','copyBtn','waBtn','favBtn'].forEach(id => {
+        document.getElementById(id).disabled = false;
+      });
+
+      // ── Reset favorite button state ──
+      updateFavButton(false);
+
+      // ── Show a quote! ──
+      lastIndex = -1;
+      showQuote(mood);
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       SHOW A RANDOM QUOTE
+    ════════════════════════════════════════════════════════════ */
+    function showQuote(mood) {
+      const list = quotes[mood];
+
+      // Pick a random index ≠ lastIndex (so no immediate repeat)
+      let index;
+      do {
+        index = Math.floor(Math.random() * list.length);
+      } while (index === lastIndex && list.length > 1);
+
+      lastIndex    = index;
+      currentQuote = { ...list[index], mood, emoji: currentEmoji };
+      // { ...list[index] } = spread operator: copies all properties of list[index]
+      // We also add mood and emoji so we can display them in history/favorites.
+
+      // ── Animate: fade out → update text → fade in ──
+      const textEl   = document.getElementById('quoteText');
+      const authorEl = document.getElementById('quoteAuthor');
+
+      textEl.classList.add('fade-out');
+
+      setTimeout(() => {
+        document.getElementById('placeholder').style.display = 'none';
+        textEl.style.display   = 'block';
+        authorEl.style.display = 'block';
+
+        textEl.textContent   = currentQuote.text;
+        authorEl.textContent = '— ' + currentQuote.author;
+
+        textEl.classList.remove('fade-out');
+
+        // ── Add to history ──
+        addToHistory(currentQuote);
+
+        // ── Update fav button (show filled heart if already saved) ──
+        const alreadySaved = favorites.some(
+          q => q.text === currentQuote.text
+          // Array.some() returns true if ANY item matches the condition
+        );
+        updateFavButton(alreadySaved);
+
+      }, 300);
+    }
+
+    function newQuote() {
+      if (currentMood) showQuote(currentMood);
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 3: COPY QUOTE
+    ════════════════════════════════════════════════════════════ */
+    function copyQuote() {
+      if (!currentQuote) return;
+      const text = `${currentQuote.emoji} "${currentQuote.text}" — ${currentQuote.author}`;
+      navigator.clipboard.writeText(text).then(() => showToast('✓ Copied to clipboard!'));
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 4: SHARE ON WHATSAPP
+       WhatsApp lets you pre-fill a message using a URL:
+       https://wa.me/?text=YOUR_MESSAGE
+       encodeURIComponent() makes the text safe for URLs
+       (spaces → %20, special chars → escaped)
+    ════════════════════════════════════════════════════════════ */
+    function shareWhatsApp() {
+      if (!currentQuote) return;
+      const text = `${currentQuote.emoji} "${currentQuote.text}"\n— ${currentQuote.author}\n\nShared via Mood Quote Generator`;
+      const url  = 'https://wa.me/?text=' + encodeURIComponent(text);
+      window.open(url, '_blank'); // opens WhatsApp in a new tab/app
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 5: SAVE FAVORITE QUOTES
+    ════════════════════════════════════════════════════════════ */
+    function toggleFavorite() {
+      if (!currentQuote) return;
+
+      // Check if this quote is already in favorites
+      const idx = favorites.findIndex(q => q.text === currentQuote.text);
+      // findIndex() returns the position of the matching item, or -1 if not found
+
+      if (idx === -1) {
+        // Not saved yet → ADD to favorites
+        favorites.unshift(currentQuote); // unshift() adds to the FRONT of the array
+        updateFavButton(true);
+        showToast('♡ Saved to favorites!');
+      } else {
+        // Already saved → REMOVE from favorites
+        favorites.splice(idx, 1); // splice(index, count) removes 1 item at idx
+        updateFavButton(false);
+        showToast('Removed from favorites');
+      }
+
+      // Save updated favorites to localStorage (persists across page refreshes)
+      localStorage.setItem('mqg-favorites', JSON.stringify(favorites));
+      // JSON.stringify() converts the array to a string so localStorage can store it
+
+      renderFavorites(); // update the favorites panel
+    }
+
+    function updateFavButton(saved) {
+      // Change the heart icon: ♥ (filled) if saved, ♡ (empty) if not
+      document.getElementById('favIcon').textContent = saved ? '♥' : '♡';
+      const btn = document.getElementById('favBtn');
+      if (saved) btn.classList.add('saved');
+      else       btn.classList.remove('saved');
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       FEATURE 6: QUOTE HISTORY
+    ════════════════════════════════════════════════════════════ */
+    function addToHistory(quote) {
+      // Add quote to the start of history array
+      history.unshift(quote);
+
+      // Keep only the last 20 quotes to avoid clutter
+      if (history.length > 20) history.pop(); // pop() removes last item
+
+      // Save to localStorage
+      localStorage.setItem('mqg-history', JSON.stringify(history));
+
+      renderHistory(); // update the history panel
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       RENDER PANELS (build the HTML list dynamically)
+       These functions look at our arrays and build HTML to display.
+    ════════════════════════════════════════════════════════════ */
+    function renderHistory() {
+      const panel = document.getElementById('panel-history');
+      const empty = document.getElementById('history-empty');
+
+      if (history.length === 0) {
+        // Nothing in history yet
+        empty.style.display = 'block';
+        // Remove any quote items that might exist
+        panel.querySelectorAll('.quote-item').forEach(el => el.remove());
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      // Build the list HTML
+      // .map() transforms each quote into an HTML string
+      // .join('') merges all strings into one
+      const html = history.map(q => `
+        <div class="quote-item">
+          <span class="quote-item-mood">${q.emoji || '💬'}</span>
+          <div class="quote-item-text">
+            "${q.text}"
+            <div class="quote-item-author">— ${q.author}</div>
+          </div>
+        </div>
+      `).join('');
+
+      // innerHTML sets the HTML content of the panel
+      panel.innerHTML = html;
+    }
+
+    function renderFavorites() {
+      const panel = document.getElementById('panel-favorites');
+      const empty = document.getElementById('favorites-empty');
+
+      if (favorites.length === 0) {
+        empty.style.display = 'block';
+        panel.querySelectorAll('.quote-item').forEach(el => el.remove());
+        return;
+      }
+
+      empty.style.display = 'none';
+
+      const html = favorites.map((q, i) => `
+        <div class="quote-item">
+          <span class="quote-item-mood">${q.emoji || '💬'}</span>
+          <div class="quote-item-text">
+            "${q.text}"
+            <div class="quote-item-author">— ${q.author}</div>
+          </div>
+          <button class="remove-fav" onclick="removeFavorite(${i})" title="Remove">✕</button>
+        </div>
+      `).join('');
+
+      panel.innerHTML = html;
+    }
+
+    function removeFavorite(index) {
+      favorites.splice(index, 1); // remove 1 item at this index
+      localStorage.setItem('mqg-favorites', JSON.stringify(favorites));
+      renderFavorites();
+
+      // If the currently shown quote was just removed, update the heart button
+      if (currentQuote) {
+        const stillSaved = favorites.some(q => q.text === currentQuote.text);
+        updateFavButton(stillSaved);
+      }
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       TABS: switch between History and Favorites panels
+    ════════════════════════════════════════════════════════════ */
+    function switchTab(tab) {
+      // Update tab button styles
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + tab).classList.add('active');
+
+      // Show/hide panels
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-' + tab).classList.add('active');
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       TOAST NOTIFICATION
+       Generic toast — pass any message text to it.
+    ════════════════════════════════════════════════════════════ */
+    let toastTimer = null; // stores the timer so we can cancel it if needed
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+
+      // Clear any existing timer (prevents overlapping toasts)
+      if (toastTimer) clearTimeout(toastTimer);
+
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2200);
+    }
+
+    /* ════════════════════════════════════════════════════════════
+       INITIALIZE: render panels on page load
+       (so history/favorites from previous session show up)
+    ════════════════════════════════════════════════════════════ */
+    
+    let chart;
+
+    function updateChart() {
+      const canvas = document.getElementById('moodChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      const ctx = canvas.getContext('2d');
+
+      if (chart) chart.destroy();
+
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Happy','Calm','Motivated','Sad','Angry','Romantic'],
+          datasets: [{
+            label: 'Mood Usage',
+            data: [
+              moodStats.happy,
+              moodStats.calm,
+              moodStats.motivated,
+              moodStats.sad,
+              moodStats.angry,
+              moodStats.romantic
+            ]
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    function resetAnalytics() {
+      moodStats = {happy:0, calm:0, motivated:0, sad:0, angry:0, romantic:0};
+      localStorage.setItem('mqg-stats', JSON.stringify(moodStats));
+      updateChart();
+      showToast('Analytics Reset');
+    }
+    
+
+    renderHistory();
+    renderFavorites();
+    updateChart();
+  </script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</body>
+</html>
